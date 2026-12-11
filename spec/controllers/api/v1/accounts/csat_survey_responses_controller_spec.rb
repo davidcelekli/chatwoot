@@ -149,6 +149,51 @@ RSpec.describe 'CSAT Survey Responses API', type: :request do
         expect(response_data['total_sent_messages_count']).to eq 0
         expect(response_data['ratings_count']).to eq({ '1' => 2 })
       end
+
+      context 'when counting sent surveys' do
+        let(:filtered_inbox) { create(:inbox, account: account) }
+        let(:filtered_team) { create(:team, account: account) }
+        let(:filtered_agent) { create(:user, account: account, role: :agent) }
+        let(:filtered_conversation) do
+          # The assignee must belong to the team, or the conversation drops the assignment on save.
+          create(:team_member, team: filtered_team, user: filtered_agent)
+          create(:conversation, account: account, inbox: filtered_inbox, team: filtered_team, assignee: filtered_agent)
+        end
+        let(:other_conversation) { create(:conversation, account: account) }
+
+        before do
+          [filtered_conversation, other_conversation].each do |conversation|
+            create(:message, account: account, inbox: conversation.inbox, conversation: conversation,
+                             message_type: :template, content_type: :input_csat)
+          end
+        end
+
+        def sent_surveys_count(filters)
+          get "/api/v1/accounts/#{account.id}/csat_survey_responses/metrics",
+              params: filters,
+              headers: administrator.create_new_auth_token,
+              as: :json
+
+          expect(response).to have_http_status(:success)
+          response.parsed_body['total_sent_messages_count']
+        end
+
+        it 'counts every sent survey without filters' do
+          expect(sent_surveys_count({})).to eq 2
+        end
+
+        it 'counts only the surveys sent from the filtered inbox' do
+          expect(sent_surveys_count({ inbox_id: filtered_inbox.id })).to eq 1
+        end
+
+        it 'counts only the surveys sent in conversations of the filtered team' do
+          expect(sent_surveys_count({ team_id: filtered_team.id })).to eq 1
+        end
+
+        it 'counts only the surveys sent in conversations assigned to the filtered agents' do
+          expect(sent_surveys_count({ user_ids: [filtered_agent.id] })).to eq 1
+        end
+      end
     end
   end
 

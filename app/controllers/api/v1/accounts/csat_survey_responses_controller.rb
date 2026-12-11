@@ -30,7 +30,18 @@ class Api::V1::Accounts::CsatSurveyResponsesController < Api::V1::Accounts::Base
   def set_total_sent_messages_count
     @csat_messages = Current.account.messages.input_csat
     @csat_messages = @csat_messages.where(created_at: range) if range.present?
+    @csat_messages = @csat_messages.where(inbox_id: params[:inbox_id]) if params[:inbox_id].present?
+    @csat_messages = filter_csat_messages_by_conversation(@csat_messages)
     @total_sent_messages_count = @csat_messages.count
+  end
+
+  # Responses are filtered by team and agent through their conversation, so the sent surveys
+  # must be filtered the same way for the response rate to compare like with like.
+  def filter_csat_messages_by_conversation(csat_messages)
+    conversation_filters = { team_id: params[:team_id], assignee_id: params[:user_ids] }.compact_blank
+    return csat_messages if conversation_filters.empty?
+
+    csat_messages.joins(:conversation).where(conversations: conversation_filters)
   end
 
   def set_csat_survey_responses
