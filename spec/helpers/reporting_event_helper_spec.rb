@@ -174,4 +174,41 @@ RSpec.describe ReportingEventHelper, type: :helper do
       end
     end
   end
+
+  describe '#business_hours' do
+    # Default working hours: Monday to Friday, 09:00 to 17:00; Saturday and Sunday closed.
+    let(:inbox) { create(:inbox, working_hours_enabled: true, timezone: 'UTC') }
+
+    it 'returns zero when working hours are disabled for the inbox' do
+      inbox.update!(working_hours_enabled: false)
+
+      from = Time.utc(2026, 12, 7, 9)
+      to = Time.utc(2026, 12, 7, 11)
+
+      expect(helper.business_hours(inbox, from, to)).to eq(0)
+    end
+
+    it 'counts only the time inside the working hours of the day' do
+      from = Time.utc(2026, 12, 7, 8) # Monday, before opening
+      to = Time.utc(2026, 12, 7, 10)
+
+      expect(helper.business_hours(inbox, from, to)).to eq(1.hour.to_i)
+    end
+
+    it 'skips days that are closed all day' do
+      from = Time.utc(2026, 12, 11, 16) # Friday, one hour before closing
+      to = Time.utc(2026, 12, 14, 10) # Monday, one hour after opening
+
+      expect(helper.business_hours(inbox, from, to)).to eq(2.hours.to_i)
+    end
+
+    it 'reads the working hours in the inbox timezone' do
+      inbox.update!(timezone: 'Asia/Kolkata')
+
+      from = Time.utc(2026, 12, 7, 3, 30) # 09:00 on Monday in Kolkata
+      to = Time.utc(2026, 12, 7, 5, 30) # 11:00 on Monday in Kolkata
+
+      expect(helper.business_hours(inbox, from, to)).to eq(2.hours.to_i)
+    end
+  end
 end
